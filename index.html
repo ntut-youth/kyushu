@@ -16,7 +16,7 @@
 @media(max-width:740px){.topbar{align-items:flex-start;gap:5px}.share-controls{gap:4px}.share-controls button,.share-controls a{font-size:11px;padding:6px 8px}.sync{font-size:11px;white-space:nowrap}.brand small{font-size:9px}.share-controls .role-label{display:none}}
 </style></head><body class="readonly">
 <header><div class="topbar"><div class="brand"><span class="mark">旅</span><div>九州旅行手冊<small>KYUSHU TRAVEL GUIDE</small></div></div><div class="share-controls"><div class="sync" id="sync">連線中…</div><div id="share-actions"></div></div></div></header>
-<div class="layout"><aside><nav class="nav" id="nav"></nav><div class="aside-info">🇯🇵 日本・九州<br><b>2027/02/12 – 02/18</b><br>七天六夜・九州新年之旅<br><br>旅伴共編版｜資料同步儲存，需輸入旅伴口令。</div></aside><main><div class="hero"><div class="hero-copy"><div class="eyebrow">2027 · 春節旅行</div><h1>九州慢慢玩，<br>一起探索日本。</h1><p>2/12 — 2/18｜熊本・阿蘇・別府・由布院</p></div><div class="hero-art" aria-hidden="true"><div class="sun"></div><div class="mountain two"></div><div class="mountain"></div><div class="hero-stamp">🌸</div></div></div><div id="page"></div><footer>行程以實際預訂與當日狀況為準 · 日本時間</footer></main></div><nav class="bottom-nav" id="mobile-nav"></nav>
+<div class="layout"><aside><nav class="nav" id="nav"></nav><div class="aside-info">🇯🇵 日本・九州<br><b>2027/02/12 – 02/18</b><br>七天六夜・九州新年之旅<br><br>旅伴共編版｜一般連結可直接瀏覽；編輯請用旅伴專用連結。</div></aside><main><div class="hero"><div class="hero-copy"><div class="eyebrow">2027 · 春節旅行</div><h1>九州慢慢玩，<br>一起探索日本。</h1><p>2/12 — 2/18｜熊本・阿蘇・別府・由布院</p></div><div class="hero-art" aria-hidden="true"><div class="sun"></div><div class="mountain two"></div><div class="mountain"></div><div class="hero-stamp">🌸</div></div></div><div id="page"></div><footer>行程以實際預訂與當日狀況為準 · 日本時間</footer></main></div><nav class="bottom-nav" id="mobile-nav"></nav>
 <dialog id="share-dialog" class="share-dialog"><div class="row spread"><h2>使用說明</h2><button id="share-close" class="small">關閉</button></div><div id="share-content"></div></dialog><dialog id="guide-dialog" class="guide-dialog"><div class="row spread guide-heading"><h2 id="guide-title">景點導覽</h2><button id="guide-close" class="small">關閉</button></div><div id="guide-body"></div></dialog><dialog id="editor"><h2 id="editor-title"></h2><form id="editor-form"><div id="editor-fields"></div><div class="row"><button type="button" id="cancel">取消</button><button class="primary" id="save" type="submit">儲存</button></div></form></dialog><div id="toast" class="toast" hidden role="status"></div>
 <script>
 
@@ -71,6 +71,7 @@ async function localFetch(path,options={}){
 
 // 旅伴共編版資料層：文字資料同步到 Google 試算表（透過 Apps Script），照片仍只存在本機。
 const API_URL='https://script.google.com/macros/s/AKfycbwNck6nZ1wVlW-UnmNDjl0YnJTWw2wFdIcIPQZHc16kkwUyiMAmFmaZBGS1J98W6PhW/exec';
+const PUBLIC_VIEW_KEY='kyushu-look'; // 一般檢視連結使用（只能瀏覽，不能修改）
 function getKey(){return localStorage.getItem('kyushu-key')||''}
 let keyAsk=null;
 function askKey(msg){if(keyAsk)return keyAsk;keyAsk=new Promise(res=>{
@@ -87,12 +88,13 @@ async function recFetch(path,options={}){
   if(!API_URL||API_URL.startsWith('__'))return localResponse({error:'尚未設定雲端網址'},500);
   const method=options.method||'GET';
   try{
-    let key=getKey();if(!key){key=await askKey(keyErr);keyErr=''}
+    let key=getKey()||PUBLIC_VIEW_KEY;if(!key){key=await askKey(keyErr);keyErr=''}
     let res;
     if(method==='GET')res=await fetch(API_URL+'?action=records&key='+encodeURIComponent(key),{cache:'no-store'});
     else{const b=JSON.parse(options.body);b.key=key;res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)})}
     const j=await res.json();
-    if(j.status===401){localStorage.removeItem('kyushu-key');keyErr='口令不正確，請再輸入一次。'}
+    if(j.status===401&&getKey()){localStorage.removeItem('kyushu-key');return recFetch(path,options)}
+    if(j.status===401)keyErr='口令不正確，請再輸入一次。';
     return localResponse(j,j.status||200);
   }catch(e){return localResponse({error:'無法連線到雲端：'+(e.message||'請檢查網路')},500)}
 }
@@ -174,7 +176,7 @@ function signInLink(){return ''}
 function shareHeader(){const e=$('share-actions');if(e)e.innerHTML='<button data-share="1">使用說明</button>'}
 function privateView(label){return '<div class="card"><h3>'+label+'僅限受邀旅伴</h3><p>為保護同行人的花費及孩子的旅行紀錄，這個區塊不提供公開瀏覽。</p><div class="row share-controls" style="justify-content:flex-start">'+(!signedIn?signInLink():'<span class="muted">此帳號未獲編輯邀請。</span>')+'</div></div>'}
 function render(){renderNav();shareHeader();document.body.classList.toggle('readonly',!editable());const parent=$('page');parent.innerHTML=tab==='expenses'&&!editable()?privateView('旅行記帳'):({travel:travel,itinerary:itinerary,expenses:expenses,packing:packing,kids:kids})[tab]();if(tab==='itinerary')setupMap();if(tab==='kids'&&kidMode==='journal'&&editable()){paintPhotos();loadPhotos(dates[kidDay]);}if(!editable()){parent.querySelectorAll('input[data-pack],input[data-kid-task]').forEach(x=>x.disabled=true);parent.querySelectorAll('button[data-quiz]').forEach(x=>x.disabled=true)}}
-function shareDialog(){const e=$('share-content');e.innerHTML='<p>這是旅伴共編版：行程、記帳、行李與親子學習的文字資料，會同步給所有輸入旅伴口令的人，約每 30 秒自動更新。</p><p>兩個人同時修改同一筆資料時，後儲存的人會看到「資料已變更」，請重新整理後再操作一次。</p><p>照片只存在自己這支手機的瀏覽器裡，不會同步；清除瀏覽器資料或使用無痕模式可能使照片消失，重要照片請另行保存。</p><p>地圖、官方連結與影片需網路；朗讀取決於裝置語音支援。</p>';$('share-dialog').showModal()}
+function shareDialog(){const e=$('share-content');e.innerHTML='<p>這是旅伴共編版：行程、記帳、行李與親子學習的文字資料，會同步給所有使用旅伴專用連結的人，約每 30 秒自動更新；一般連結只能瀏覽，不能修改。</p><p>兩個人同時修改同一筆資料時，後儲存的人會看到「資料已變更」，請重新整理後再操作一次。</p><p>照片只存在自己這支手機的瀏覽器裡，不會同步；清除瀏覽器資料或使用無痕模式可能使照片消失，重要照片請另行保存。</p><p>地圖、官方連結與影片需網路；朗讀取決於裝置語音支援。</p>';$('share-dialog').showModal()}
 function travel(){
  return '<div class="section-head"><h2>✈️ 航班資訊</h2></div><div class="cards">'+records('flight').map(r=>{const d=r.data;return '<article class="card flight"><div class="row spread"><span class="tag">'+txt(d.label)+' · '+fmtDate(d.date)+'</span>'+btn('編輯','flight',r.id)+'</div><h3>'+txt(d.airline)+' '+txt(d.number)+'</h3><div class="flight-route"><div><div class="airport">'+txt(d.from)+'</div><div class="clock">'+txt(d.depart)+'</div></div><div>✈️</div><div><div class="airport">'+txt(d.to)+'</div><div class="clock">'+txt(d.arrive)+'</div></div></div><p class="muted">'+txt(d.note)+'</p></article>'}).join('')+'</div><div class="section-head"><h2>🏨 住宿安排</h2><button class="primary small" data-add="hotel">＋ 新增住宿</button></div><p class="sub">已整理行程表中的住宿和待確認地點；非訂房確認。入住及退房時間尚未提供。</p><div class="cards">'+records('hotel').sort((a,b)=>String(a.data.from).localeCompare(String(b.data.from))).map(r=>{const d=r.data;return '<article class="card hotel"><div class="row spread"><span class="tag">'+txt(d.status)+'</span>'+btn('編輯','hotel',r.id)+'</div><h3>'+txt(d.name)+'</h3><p class="muted">'+fmtDate(d.from)+' – '+fmtDate(d.to)+'</p><div class="hotel-info"><div>入住 Check-in<br><b>'+txt(d.checkin)+'</b></div><div>退房 Check-out<br><b>'+txt(d.checkout)+'</b></div></div><p class="muted">'+esc(d.note)+'</p><div class="row">'+mapLink(d.location)+del('hotel',r.id)+'</div></article>'}).join('')+'</div><div class="section-head"><h2>📌 其他旅遊資訊</h2>'+btn('編輯','note','trip')+'</div><div class="card notes">'+esc(get('note','trip')?.data?.text||'待填寫：租車、緊急聯絡人、預約資訊與重要提醒。').replace(/\n/g,'<br>')+'</div>'
 }
